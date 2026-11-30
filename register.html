@@ -34,6 +34,7 @@ display: flex;
 justify-content: space-between;
 align-items: center;
 gap: 8px;
+flex-wrap: wrap;
 }
 
 .back-link {
@@ -190,6 +191,19 @@ font-weight: 800;
 .req-opt { background: #e2e8f0; color: #334155; }
 .req-must { background: #fee2e2; color: #b91c1c; }
 
+.sibling-notice {
+display: none;
+background: #f0fdf4;
+border: 1.5px solid #22c55e;
+color: #14532d;
+padding: 10px 14px;
+border-radius: 8px;
+margin: 10px 0;
+font-size: 0.88rem;
+font-weight: 700;
+}
+.sibling-notice.show { display: block; }
+
 .opts-row {
 display: flex;
 flex-wrap: wrap;
@@ -258,6 +272,7 @@ display: flex;
 gap: 10px;
 justify-content: center;
 margin-top: 16px;
+flex-wrap: wrap;
 }
 
 .btn-main {
@@ -287,6 +302,29 @@ text-align: center;
 font-weight: 700;
 margin-top: 12px;
 font-size: 0.92rem;
+}
+
+.submitted-box {
+display: none;
+background: #f0fdf4;
+border: 2px solid #16a34a;
+border-radius: 12px;
+padding: 20px;
+text-align: center;
+margin-top: 14px;
+}
+.submitted-box.show { display: block; }
+.submitted-box h3 { margin: 0 0 8px; color: #15803d; font-size: 1.15rem; font-weight: 900; }
+.submitted-box p { margin: 0 0 14px; color: #1e293b; font-size: 0.92rem; }
+.submitted-actions { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.btn-home {
+background: #e2e8f0;
+color: #0f172a;
+text-decoration: none;
+padding: 10px 20px;
+border-radius: 8px;
+font-weight: 800;
+font-size: 0.9rem;
 }
 
 .popup-overlay {
@@ -401,7 +439,7 @@ cursor: pointer;
 
 @media print {
 body { background: #fff; padding: 0; }
-.top-nav, .actions, .doc-choices, #msgBox, .popup-overlay { display: none !important; }
+.top-nav, .actions, .doc-choices, #msgBox, .submitted-box, .popup-overlay { display: none !important; }
 .sheet { box-shadow: none; border: none; padding: 8px; }
 }
 
@@ -414,7 +452,7 @@ table.form-tbl, table.form-tbl tbody, table.form-tbl tr, table.form-tbl td { dis
 <body>
 
 <div class="top-nav">
-<a href="index.html" class="back-link">🏠 العودة للرئيسية</a>
+<a href="index.html" class="back-link">🏠 رجوع للرئيسية</a>
 <button type="button" class="back-link fees-trigger" id="showFeesAgain">💰 الرسوم وعروض الأشقاء</button>
 </div>
 
@@ -516,6 +554,8 @@ table.form-tbl, table.form-tbl tbody, table.form-tbl tr, table.form-tbl td { dis
 </tr>
 </table>
 
+<div class="sibling-notice" id="siblingMatchBox"></div>
+
 <div class="sec-title">ثالثاً: الحالة الصحية للطالب</div>
 <table class="form-tbl">
 <tr>
@@ -570,9 +610,19 @@ table.form-tbl, table.form-tbl tbody, table.form-tbl tr, table.form-tbl td { dis
 
 <div id="msgBox"></div>
 
-<div class="actions">
+<div class="actions" id="formActions">
 <button type="submit" class="btn-main" id="submitBtn">إرسال طلب التسجيل</button>
 <button type="button" class="btn-print" onclick="window.print()">طباعة الاستمارة</button>
+<a href="index.html" class="btn-home">رجوع للرئيسية</a>
+</div>
+
+<div class="submitted-box" id="submittedBox">
+<h3>تم إرسال طلب التسجيل بنجاح ✅</h3>
+<p id="submittedDetails">الطلب الآن بانتظار تأكيد واعتماد إدارة المدرسة.</p>
+<div class="submitted-actions">
+<button type="button" class="btn-main" id="registerAnotherBtn">تسجيل طالب آخر</button>
+<a href="index.html" class="btn-home">رجوع للرئيسية</a>
+</div>
 </div>
 </form>
 
@@ -619,7 +669,7 @@ table.form-tbl, table.form-tbl tbody, table.form-tbl tr, table.form-tbl td { dis
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-import { getFirestore, doc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { getFirestore, collection, doc, setDoc, getDocs, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
 const firebaseConfig = {
 apiKey: "AIzaSyDuotSqXkOwPrWIAxNC7KCqWlyYonsUIBA",
@@ -644,14 +694,94 @@ const docType = document.getElementById("docType");
 const idReqBadge = document.getElementById("idReqBadge");
 const studentIdInput = document.getElementById("studentIdInput");
 const nextGradeInput = document.getElementById("nextGrade");
+const guardianPhoneInput = document.getElementById("guardianPhone");
+const motherPhoneInput = document.getElementById("motherPhone");
+const siblingMatchBox = document.getElementById("siblingMatchBox");
 const hintTxt = document.getElementById("hintTxt");
 const popup = document.getElementById("idPopup");
 const closePopupBtn = document.getElementById("closePopupBtn");
 const regForm = document.getElementById("regForm");
+const formActions = document.getElementById("formActions");
+const submittedBox = document.getElementById("submittedBox");
+const submittedDetails = document.getElementById("submittedDetails");
+const registerAnotherBtn = document.getElementById("registerAnotherBtn");
 const submitBtn = document.getElementById("submitBtn");
 const msgBox = document.getElementById("msgBox");
 
 let currentMode = "id";
+
+function normalizePhone(raw) {
+return String(raw || "").replace(/\D/g, "").replace(/^966/, "0").trim();
+}
+
+function calcSiblingDiscount(siblingOrder, baseFee) {
+const fee = Number(baseFee || 0);
+if (siblingOrder === 3) {
+return {
+order: 3,
+discountPercent: 50,
+discountLabel: "خصم 50% (الشقيق الثالث)",
+netTuition: Math.round(fee * 0.5)
+};
+}
+if (siblingOrder >= 4) {
+return {
+order: siblingOrder,
+discountPercent: 100,
+discountLabel: "إعفاء مجاني 100% (الشقيق الرابع فأكثر)",
+netTuition: 0
+};
+}
+return {
+order: siblingOrder,
+discountPercent: 0,
+discountLabel: "بدون خصم أشقاء",
+netTuition: fee
+};
+}
+
+async function matchSiblingsByPhones(gPhoneRaw, mPhoneRaw, excludeDocId = "") {
+const phones = new Set([normalizePhone(gPhoneRaw), normalizePhone(mPhoneRaw)].filter((p) => p.length >= 7));
+if (!phones.size) return { order: 1, matchedNames: [] };
+
+const snap = await getDocs(collection(db, "students"));
+const matchedNames = [];
+snap.forEach((d) => {
+if (excludeDocId && d.id === excludeDocId) return;
+const data = d.data();
+const p1 = normalizePhone(data.guardianPhone);
+const p2 = normalizePhone(data.motherPhone);
+if ((p1 && phones.has(p1)) || (p2 && phones.has(p2))) {
+matchedNames.push(data.studentName || "طالب");
+}
+});
+
+return {
+order: matchedNames.length + 1,
+matchedNames
+};
+}
+
+async function refreshSiblingPreview() {
+const stageChecked = document.querySelector('input[name="stage"]:checked');
+const baseFee = Number(stageChecked?.dataset?.fee || document.getElementById("tuitionAmount").value || 0);
+const { order, matchedNames } = await matchSiblingsByPhones(guardianPhoneInput.value, motherPhoneInput.value);
+
+if (matchedNames.length > 0) {
+const info = calcSiblingDiscount(order, baseFee);
+siblingMatchBox.classList.add("show");
+siblingMatchBox.textContent = `تمت مطابقة الأشقاء تلقائياً (${matchedNames.join("، ")}) — هذا الطالب هو الشقيق رقم (${order}): ${info.discountLabel}${baseFee ? ` | الرسوم بعد الخصم: ${info.netTuition} ر.س` : ""}.`;
+if (baseFee > 0) {
+document.getElementById("tuitionAmount").value = info.netTuition;
+}
+} else {
+siblingMatchBox.classList.remove("show");
+siblingMatchBox.textContent = "";
+if (stageChecked?.dataset?.fee) {
+document.getElementById("tuitionAmount").value = stageChecked.dataset.fee;
+}
+}
+}
 
 closeFeesBtn.addEventListener("click", () => {
 feesPopup.classList.remove("show");
@@ -671,7 +801,6 @@ popup.classList.remove("show");
 studentIdInput.focus();
 }
 
-// التحقق هل الصف من صفوف الامتحان (السادس أو الثالث)
 function isExamGradeSelected() {
 const stageChecked = document.querySelector('input[name="stage"]:checked');
 const stageVal = stageChecked ? stageChecked.value : "";
@@ -749,14 +878,30 @@ if (r.dataset.fee) {
 document.getElementById("tuitionAmount").value = r.dataset.fee;
 }
 updateIdRequirementState();
+refreshSiblingPreview();
 });
 });
 
 nextGradeInput.addEventListener("input", updateIdRequirementState);
+guardianPhoneInput.addEventListener("blur", refreshSiblingPreview);
+motherPhoneInput.addEventListener("blur", refreshSiblingPreview);
 
 closePopupBtn.addEventListener("click", hidePopup);
 popup.addEventListener("click", (e) => {
 if (e.target === popup) hidePopup();
+});
+
+registerAnotherBtn.addEventListener("click", () => {
+submittedBox.classList.remove("show");
+formActions.style.display = "flex";
+msgBox.textContent = "";
+siblingMatchBox.classList.remove("show");
+siblingMatchBox.textContent = "";
+regForm.reset();
+docBtns.forEach((b, idx) => b.classList.toggle("active", idx === 0));
+applyMode("id");
+updateIdRequirementState();
+document.getElementById("studentName").focus();
 });
 
 regForm.addEventListener("submit", async (e) => {
@@ -804,8 +949,15 @@ const combinedClass = gradeVal && stageVal ? `${gradeVal} (${stageVal})` : (grad
 const acadChecked = document.querySelector('input[name="acadStatus"]:checked');
 const healthChecked = document.querySelector('input[name="healthStatus"]:checked');
 const docId = sId || `REG-${Date.now()}`;
+const gPhoneVal = guardianPhoneInput.value.trim();
+const mPhoneVal = motherPhoneInput.value.trim();
+const baseFee = Number(stageChecked?.dataset?.fee || document.getElementById("tuitionAmount").value || 0);
 
 try {
+const { order, matchedNames } = await matchSiblingsByPhones(gPhoneVal, mPhoneVal, docId);
+const sibInfo = calcSiblingDiscount(order, baseFee);
+const finalTuition = document.getElementById("tuitionAmount").value.trim() || String(sibInfo.netTuition);
+
 await setDoc(doc(db, "students", docId), {
 studentName: sName,
 class: combinedClass,
@@ -813,6 +965,10 @@ nationalID: sId || "بدون هوية",
 status: "pending",
 paymentStatus: "بانتظار اعتماد الإدارة",
 paidInstallmentsCount: 0,
+siblingOrder: order,
+siblingMatchedNames: matchedNames,
+siblingDiscountPercent: sibInfo.discountPercent,
+siblingDiscountLabel: sibInfo.discountLabel,
 timestamp: serverTimestamp(),
 docType: sId ? docType.value : "غير مرفق",
 academicYear: "2026 / 2027 م",
@@ -823,14 +979,16 @@ previousSchool: document.getElementById("prevSchool").value.trim(),
 academicLevel: document.getElementById("academicLevel").value.trim(),
 academicStatus: acadChecked ? acadChecked.value : "",
 guardianName: document.getElementById("guardianName").value.trim(),
-guardianPhone: document.getElementById("guardianPhone").value.trim(),
+guardianPhone: gPhoneVal,
+guardianPhoneNorm: normalizePhone(gPhoneVal),
 motherName: document.getElementById("motherName").value.trim(),
-motherPhone: document.getElementById("motherPhone").value.trim(),
+motherPhone: mPhoneVal,
+motherPhoneNorm: normalizePhone(mPhoneVal),
 healthStatus: healthChecked ? healthChecked.value : "",
 illnessDetails: document.getElementById("illnessDetails").value.trim(),
 driverName: document.getElementById("driverName").value.trim(),
 driverPhone: document.getElementById("driverPhone").value.trim(),
-tuitionAmount: document.getElementById("tuitionAmount").value.trim(),
+tuitionAmount: finalTuition,
 registrationFee: 200,
 attachments: {
 guardianId: document.getElementById("docGuardian").checked,
@@ -839,12 +997,12 @@ conductCert: document.getElementById("docConduct").checked
 }
 });
 
-msgBox.style.color = "#27ae60";
-msgBox.textContent = "تم إرسال طلب التسجيل بنجاح وهو الآن بانتظار تأكيد واعتماد إدارة المدرسة ✅";
-regForm.reset();
-docBtns.forEach((b, idx) => b.classList.toggle("active", idx === 0));
-applyMode("id");
-updateIdRequirementState();
+formActions.style.display = "none";
+submittedDetails.textContent = matchedNames.length
+? `تم إرسال تسجيل (${sName}) وهو الآن بانتظار اعتماد الإدارة — تمت مطابقته كشقيق رقم (${order}) مع (${matchedNames.join("، ")}) (${sibInfo.discountLabel}).`
+: `تم إرسال تسجيل (${sName}) بنجاح وهو الآن بانتظار اعتماد إدارة المدرسة.`;
+submittedBox.classList.add("show");
+submittedBox.scrollIntoView({ behavior: "smooth", block: "center" });
 } catch (err) {
 console.error("Firebase Error:", err);
 msgBox.style.color = "#c0392b";
@@ -857,3 +1015,4 @@ submitBtn.textContent = "إرسال طلب التسجيل";
 </script>
 </body>
 </html>
+

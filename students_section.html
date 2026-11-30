@@ -140,6 +140,32 @@ font-size: 1rem;
 font-weight: 900;
 }
 
+.siblings-summary-box {
+background: #eff6ff;
+border: 1.5px solid #93c5fd;
+border-radius: 12px;
+padding: 14px;
+margin-bottom: 18px;
+}
+
+.siblings-summary-box h3 {
+margin: 0 0 10px;
+color: #1e3a8a;
+font-size: 1rem;
+font-weight: 900;
+}
+
+.sib-pill {
+display: inline-block;
+background: #dcfce7;
+color: #166534;
+font-weight: 800;
+font-size: 0.76rem;
+padding: 2px 8px;
+border-radius: 12px;
+margin-top: 4px;
+}
+
 .edit-box {
 display: none;
 background: #f8fafc;
@@ -399,7 +425,7 @@ background: #ffffff !important;
 <button type="button" class="tab-btn" data-p="p5">رفع النشاطات</button>
 </div>
 
-<!-- 1. الطلاب والأقساط + طلبات التسجيل الجديدة -->
+<!-- 1. الطلاب والأقساط + طلبات التسجيل الجديدة + فرز الأشقاء -->
 <div class="panel active" id="p1">
 <div class="pending-box no-print">
 <h3>طلبات التسجيل الجديدة (بانتظار التأكيد والقبول)</h3>
@@ -407,7 +433,7 @@ background: #ffffff !important;
 <table>
 <thead>
 <tr>
-<th>الطالب</th>
+<th>الطالب والأشقاء</th>
 <th>الصف / المرحلة</th>
 <th>ولي الأمر والهاتف</th>
 <th>الهوية/الجواز</th>
@@ -416,6 +442,25 @@ background: #ffffff !important;
 </thead>
 <tbody id="pendingRows">
 <tr><td colspan="5" style="text-align:center;">لا توجد طلبات جديدة بانتظار التأكيد.</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+
+<div class="siblings-summary-box no-print">
+<h3>فرز الأشقاء المطابقين وتطبيق الخصومات</h3>
+<div class="table-wrap" style="margin-top:4px;">
+<table>
+<thead>
+<tr>
+<th>رقم هاتف ولي الأمر / الأسرة</th>
+<th>الأشقاء المطابقون</th>
+<th>حالة الخصم المطبقة</th>
+<th>إجراء الخصم</th>
+</tr>
+</thead>
+<tbody id="siblingsRows">
+<tr><td colspan="4" style="text-align:center;">لا توجد مجموعات أشقاء مطابقة حالياً.</td></tr>
 </tbody>
 </table>
 </div>
@@ -443,7 +488,7 @@ background: #ffffff !important;
 </div>
 
 <div id="reminderBanner" style="background:#fff7ed; border:1px solid #fdba74; padding:11px; border-radius:10px; margin-bottom:12px; font-size:0.88rem;"></div>
-<input type="text" id="searchSt" placeholder="بحث باسم الطالب أو الهوية أو الصف...">
+<input type="text" id="searchSt" placeholder="بحث باسم الطالب أو الهوية أو الصف أو رقم الهاتف...">
 <div class="table-wrap">
 <table>
 <thead>
@@ -741,6 +786,21 @@ document.getElementById(b.dataset.p).classList.add("active");
 });
 });
 
+function normalizePhone(raw) {
+return String(raw || "").replace(/\D/g, "").replace(/^966/, "0").trim();
+}
+
+function baseFeeForStudent(st) {
+const s = `${st.class || ""} ${st.stage || ""} ${st.nextGrade || ""}`;
+return (s.includes("سادس") || s.includes("متوسط")) ? 2500 : 2000;
+}
+
+function discountPercentForOrder(order) {
+if (order === 3) return 50;
+if (order >= 4) return 100;
+return 0;
+}
+
 function remText(n) {
 if (n <= 0) return "مسدد بالكامل";
 if (n === 1) return "متبقي قسط واحد";
@@ -981,6 +1041,7 @@ return rec;
 function runApp() {
 let studentsMap = {};
 let receiptsMap = {};
+let siblingGroupsMap = {};
 
 onSnapshot(collection(db, "students"), (snap) => {
 let approvedCount = 0;
@@ -990,28 +1051,86 @@ let pendingHtml = "";
 let pendingCount = 0;
 let late = [];
 studentsMap = {};
+siblingGroupsMap = {};
+
+const allDocs = [];
+snap.forEach((d) => {
+const raw = d.data();
+allDocs.push({ id: d.id, ...raw });
+});
+
+allDocs.sort((a, b) => (a.timestamp?.toMillis ? a.timestamp.toMillis() : 0) - (b.timestamp?.toMillis ? b.timestamp.toMillis() : 0));
+
+const groupsByPhone = {};
+allDocs.forEach((item) => {
+const p1 = normalizePhone(item.guardianPhoneNorm || item.guardianPhone);
+const p2 = normalizePhone(item.motherPhoneNorm || item.motherPhone);
+const key = p1 || p2;
+if (key && key.length >= 7) {
+if (!groupsByPhone[key]) groupsByPhone[key] = [];
+groupsByPhone[key].push(item);
+}
+});
+
+const orderByStudentId = {};
+Object.entries(groupsByPhone).forEach(([key, members]) => {
+members.forEach((m, idx) => {
+orderByStudentId[m.id] = { order: idx + 1, groupKey: key, totalSiblings: members.length };
+});
+});
 
 const startStudy = new Date("2026-11-01");
 const now = new Date();
 const monthsElapsed = (now.getFullYear() - startStudy.getFullYear()) * 12 + (now.getMonth() - startStudy.getMonth()) + 1;
 
-snap.forEach((d) => {
-const st = d.data();
+allDocs.forEach((st) => {
 const total = instTotal(st);
 const paid = Number(st.paidInstallmentsCount || 0);
 const rem = Math.max(0, total - paid);
-studentsMap[d.id] = { id: d.id, ...st, total, paid, rem };
+const sibMeta = orderByStudentId[st.id] || { order: Number(st.siblingOrder || 1), groupKey: "", totalSiblings: 1 };
+const discPct = Number(st.siblingDiscountPercent || discountPercentForOrder(sibMeta.order));
+const baseFee = baseFeeForStudent(st);
+const discountedFee = Math.round(baseFee * (1 - discPct / 100));
+
+studentsMap[st.id] = {
+...st,
+total,
+paid,
+rem,
+siblingOrder: sibMeta.order,
+siblingDiscountPercent: discPct,
+discountedFee
+};
+
+if (sibMeta.totalSiblings >= 2 && sibMeta.groupKey) {
+if (!siblingGroupsMap[sibMeta.groupKey]) {
+siblingGroupsMap[sibMeta.groupKey] = {
+phone: sibMeta.groupKey,
+members: []
+};
+}
+siblingGroupsMap[sibMeta.groupKey].members.push({
+...studentsMap[st.id],
+order: sibMeta.order,
+discPct,
+discountedFee
+});
+}
+
+const sibBadgeHtml = sibMeta.totalSiblings >= 2
+? `<div class="sib-pill">شقيق رقم ${sibMeta.order} من ${sibMeta.totalSiblings}${discPct > 0 ? ` • خصم ${discPct}% (${discountedFee} ر.س)` : ""}</div>`
+: "";
 
 if (st.status === "pending") {
 pendingCount++;
 pendingHtml += `<tr>
-<td><b>${st.studentName || ""}</b></td>
+<td><b>${st.studentName || ""}</b>${sibBadgeHtml}</td>
 <td>${st.class || ""}</td>
 <td>${st.guardianName || "-"} (${st.guardianPhone || "-"})</td>
 <td>${st.nationalID || "بدون هوية"}</td>
 <td class="no-print">
-<button type="button" class="btn btn-g" data-approve-id="${d.id}">قبول التسجيل</button>
-<button type="button" class="btn btn-r" data-reject-id="${d.id}">رفض وحذف</button>
+<button type="button" class="btn btn-g" data-approve-id="${st.id}">قبول التسجيل</button>
+<button type="button" class="btn btn-r" data-reject-id="${st.id}">رفض وحذف</button>
 </td>
 </tr>`;
 return;
@@ -1024,20 +1143,39 @@ const isLate = rem > 0 && paid < expectedDue;
 if (isLate) late.push(`${st.studentName || "طالب"} (${remText(rem)})`);
 
 approvedHtml += `<tr>
-<td><b>${st.studentName || ""}</b></td>
+<td><b>${st.studentName || ""}</b>${sibBadgeHtml}</td>
 <td>${st.class || ""}</td>
 <td>${st.nationalID || "-"}</td>
 <td>${paid} / ${total} (${paid * 500} ر.س)</td>
 <td>${remText(rem)}</td>
 <td>${isLate ? '<span class="badge badge-late">تذكير متأخر</span>' : '<span class="badge badge-ok">منتظم</span>'}</td>
 <td class="no-print">
-<button type="button" class="btn btn-g" data-pay-id="${d.id}">سداد قسط</button>
-<button type="button" class="btn btn-n" data-edit-id="${d.id}">تعديل</button>
-<button type="button" class="btn btn-r" data-del-st-id="${d.id}">حذف</button>
+<button type="button" class="btn btn-g" data-pay-id="${st.id}">سداد قسط</button>
+<button type="button" class="btn btn-n" data-edit-id="${st.id}">تعديل</button>
+<button type="button" class="btn btn-r" data-del-st-id="${st.id}">حذف</button>
 </td>
 </tr>`;
 });
 
+const sibRowsHtml = Object.values(siblingGroupsMap).map((grp) => {
+const namesList = grp.members
+.map((m) => `${m.studentName || "طالب"} (الشقيق ${m.order}${m.discPct ? ` - خصم ${m.discPct}%` : ""})`)
+.join(" ، ");
+const hasDiscountEligible = grp.members.some((m) => m.order >= 3);
+const statusText = hasDiscountEligible
+? "يستحق خصم الأشقاء (50% للثالث / مجاني للرابع)"
+: "شقيقان فقط (بدون خصم حالياً)";
+return `<tr>
+<td><b style="font-family:monospace;">${grp.phone}</b></td>
+<td>${namesList}</td>
+<td>${statusText}</td>
+<td class="no-print">
+<button type="button" class="btn btn-g" data-apply-sib-group="${grp.phone}">تطبيق الخصم</button>
+</td>
+</tr>`;
+}).join("");
+
+document.getElementById("siblingsRows").innerHTML = sibRowsHtml || '<tr><td colspan="4" style="text-align:center;">لا توجد مجموعات أشقاء مطابقة حالياً.</td></tr>';
 document.getElementById("stCount").textContent = approvedCount;
 document.getElementById("stPaidSum").textContent = paidSum.toLocaleString("ar-SA") + " ر.س";
 document.getElementById("pendingRows").innerHTML = pendingHtml || '<tr><td colspan="5" style="text-align:center;">لا توجد طلبات جديدة بانتظار التأكيد.</td></tr>';
@@ -1046,17 +1184,44 @@ document.getElementById("reminderBanner").innerHTML = late.length
 ? "<b>تنبيه تأخر:</b> " + late.join(" | ")
 : `لا يوجد طلاب متأخرون خارج فترة السماح حالياً${pendingCount ? ` | يوجد (${pendingCount}) طلب تسجيل بانتظار اعتمادك أعلاه.` : "."}`;
 
+document.querySelectorAll("[data-apply-sib-group]").forEach((btn) => {
+btn.addEventListener("click", async () => {
+const grp = siblingGroupsMap[btn.dataset.applySibGroup];
+if (!grp) return;
+for (const m of grp.members) {
+const pct = discountPercentForOrder(m.order);
+const netFee = Math.round(baseFeeForStudent(m) * (1 - pct / 100));
+const updates = {
+siblingOrder: m.order,
+siblingDiscountPercent: pct,
+siblingDiscountLabel: pct === 50 ? "خصم 50% (الشقيق الثالث)" : (pct === 100 ? "إعفاء مجاني 100% (الشقيق الرابع)" : "بدون خصم أشقاء"),
+tuitionAmount: String(netFee)
+};
+if (pct === 100 && m.status !== "pending") {
+updates.paidInstallmentsCount = m.total;
+updates.paymentStatus = "مسدد بالكامل (إعفاء الشقيق الرابع)";
+}
+await updateDoc(doc(db, "students", m.id), updates);
+}
+alert("تم تطبيق شروط خصومات الأشقاء وتحديث رسوم المجموعة.");
+});
+});
+
 document.querySelectorAll("[data-approve-id]").forEach((btn) => {
 btn.addEventListener("click", async () => {
 const id = btn.dataset.approveId;
 const st = studentsMap[id];
 if (!st) return;
 if (!confirm(`تأكيد قبول تسجيل الطالب (${st.studentName || ""}) وإضافته إلى قائمة الطلاب؟`)) return;
-await updateDoc(doc(db, "students", id), {
+const updates = {
 status: "approved",
-paymentStatus: remText(st.rem),
-paidInstallmentsCount: st.paid
-});
+siblingOrder: st.siblingOrder,
+siblingDiscountPercent: st.siblingDiscountPercent,
+tuitionAmount: String(st.discountedFee),
+paidInstallmentsCount: st.siblingDiscountPercent === 100 ? st.total : st.paid,
+paymentStatus: st.siblingDiscountPercent === 100 ? "مسدد بالكامل (إعفاء الشقيق الرابع)" : remText(st.rem)
+};
+await updateDoc(doc(db, "students", id), updates);
 });
 });
 
@@ -1134,7 +1299,8 @@ if (st.paid >= st.total) {
 alert("هذا الطالب مسدد لجميع الأقساط بالكامل.");
 return;
 }
-const confirmed = confirm(`تأكيد سداد القسط ${installmentOrdinalText(nextPaid)} بمبلغ (500 ر.س) للطالب (${st.studentName || ""}) وإصدار الإيصال؟`);
+const instAmount = st.siblingDiscountPercent === 50 ? 250 : 500;
+const confirmed = confirm(`تأكيد سداد القسط ${installmentOrdinalText(nextPaid)} بمبلغ (${instAmount} ر.س) للطالب (${st.studentName || ""}) وإصدار الإيصال؟`);
 if (!confirmed) return;
 
 const rem = Math.max(0, st.total - nextPaid);
@@ -1144,11 +1310,11 @@ const r = await createReceipt({
 studentId: id,
 isInstallment: true,
 receivedFrom: st.studentName || "ولي الأمر",
-amount: 500,
-amountWords: amountToArabicWords(500),
+amount: instAmount,
+amountWords: amountToArabicWords(instAmount),
 date: today,
 paymentMethod: "نقداً",
-against: `سداد القسط ${ordText} (${remText(rem)})`,
+against: `سداد القسط ${ordText} (${remText(rem)})${st.siblingDiscountPercent === 50 ? " - خصم أشقاء 50%" : ""}`,
 receiverName: st.studentName || ""
 });
 document.querySelector('[data-p="p2"]').click();
@@ -1420,4 +1586,3 @@ tr.style.display = tr.textContent.toLowerCase().includes(q) ? "" : "none";
 </script>
 </body>
 </html>
-

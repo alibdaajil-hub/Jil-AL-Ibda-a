@@ -66,7 +66,6 @@ border-top: 4px solid var(--gold);
 box-shadow: 0 8px 24px rgba(15, 44, 89, 0.1);
 }
 
-/* الترويسة بعد حذف التاريخ ورقم التسجيل */
 .header-top {
 display: flex;
 justify-content: space-between;
@@ -180,6 +179,17 @@ color: #64748b;
 margin-top: 4px;
 }
 
+.req-badge {
+display: inline-block;
+font-size: 0.74rem;
+padding: 2px 8px;
+border-radius: 12px;
+margin-right: 6px;
+font-weight: 800;
+}
+.req-opt { background: #e2e8f0; color: #334155; }
+.req-must { background: #fee2e2; color: #b91c1c; }
+
 .opts-row {
 display: flex;
 flex-wrap: wrap;
@@ -279,7 +289,6 @@ margin-top: 12px;
 font-size: 0.92rem;
 }
 
-/* النوافذ المنبثقة */
 .popup-overlay {
 position: fixed;
 inset: 0;
@@ -410,7 +419,6 @@ table.form-tbl, table.form-tbl tbody, table.form-tbl tr, table.form-tbl td { dis
 </div>
 
 <form class="sheet" id="regForm">
-<!-- الترويسة بدون التاريخ ورقم التسجيل -->
 <div class="header-top">
 <div class="h-right">
 <div>المملكة العربية السعودية</div>
@@ -442,22 +450,6 @@ table.form-tbl, table.form-tbl tbody, table.form-tbl tr, table.form-tbl td { dis
 </tr>
 
 <tr>
-<td class="lbl" id="docLabel">رقم هوية الطالب:</td>
-<td class="inp" colspan="3">
-<div class="doc-choices">
-<button type="button" class="doc-btn active" data-mode="id">رقم هوية الطالب</button>
-<button type="button" class="doc-btn" data-mode="passport">جواز سفر الطالب</button>
-<button type="button" class="doc-btn" data-mode="border">رقم حدود الطالب</button>
-</div>
-<input type="hidden" id="docType" value="رقم هوية الطالب">
-<input type="text" id="studentIdInput" maxlength="10" placeholder="أدخل رقم هوية الطالب" autocomplete="on" autocapitalize="characters" spellcheck="false" required>
-<div class="hint-txt" id="hintTxt">يقبل أرقاماً وحروفاً إنجليزية كبيرة — يُسجل رقم هوية أو جواز الطالب نفسه وليس ولي الأمر.</div>
-</td>
-</tr>
-
-<tr>
-<td class="lbl">جنسية الطالب:</td>
-<td class="inp"><input type="text" id="nationality" placeholder="الجنسية" required></td>
 <td class="lbl">المرحلة الدراسية:</td>
 <td class="inp">
 <div class="opts-2x2">
@@ -467,13 +459,32 @@ table.form-tbl, table.form-tbl tbody, table.form-tbl tr, table.form-tbl td { dis
 <label class="chk-lbl"><input type="radio" name="stage" value="المتوسط" data-fee="2500"> المتوسط</label>
 </div>
 </td>
+<td class="lbl">الفصل الدراسي التالي للطالب:</td>
+<td class="inp"><input type="text" id="nextGrade" placeholder="مثال: الأول / الثالث / السادس" required></td>
 </tr>
 
 <tr>
+<td class="lbl">
+<span id="docLabel">رقم هوية الطالب:</span>
+<span id="idReqBadge" class="req-badge req-opt">اختياري</span>
+</td>
+<td class="inp" colspan="3">
+<div class="doc-choices">
+<button type="button" class="doc-btn active" data-mode="id">رقم هوية الطالب</button>
+<button type="button" class="doc-btn" data-mode="passport">جواز سفر الطالب</button>
+<button type="button" class="doc-btn" data-mode="border">رقم حدود الطالب</button>
+</div>
+<input type="hidden" id="docType" value="رقم هوية الطالب">
+<input type="text" id="studentIdInput" maxlength="10" placeholder="اختياري لغير الصف الثالث والسادس" autocomplete="on" autocapitalize="characters" spellcheck="false">
+<div class="hint-txt" id="hintTxt">إلزامي فقط لطلاب الصف الثالث والصف السادس (صفوف الامتحان)، واختياري لبقية الصفوف.</div>
+</td>
+</tr>
+
+<tr>
+<td class="lbl">جنسية الطالب:</td>
+<td class="inp"><input type="text" id="nationality" placeholder="الجنسية" required></td>
 <td class="lbl">المدرسة السابقة للطالب:</td>
 <td class="inp"><input type="text" id="prevSchool" placeholder="المدرسة السابقة"></td>
-<td class="lbl">الفصل الدراسي التالي للطالب:</td>
-<td class="inp"><input type="text" id="nextGrade" placeholder="الصف / الفصل الدراسي" required></td>
 </tr>
 
 <tr>
@@ -560,7 +571,7 @@ table.form-tbl, table.form-tbl tbody, table.form-tbl tr, table.form-tbl td { dis
 <div id="msgBox"></div>
 
 <div class="actions">
-<button type="submit" class="btn-main" id="submitBtn">إرسال وتسجيل الطالب</button>
+<button type="submit" class="btn-main" id="submitBtn">إرسال طلب التسجيل</button>
 <button type="button" class="btn-print" onclick="window.print()">طباعة الاستمارة</button>
 </div>
 </form>
@@ -630,7 +641,9 @@ const showFeesAgain = document.getElementById("showFeesAgain");
 const docBtns = document.querySelectorAll(".doc-btn");
 const docLabel = document.getElementById("docLabel");
 const docType = document.getElementById("docType");
+const idReqBadge = document.getElementById("idReqBadge");
 const studentIdInput = document.getElementById("studentIdInput");
+const nextGradeInput = document.getElementById("nextGrade");
 const hintTxt = document.getElementById("hintTxt");
 const popup = document.getElementById("idPopup");
 const closePopupBtn = document.getElementById("closePopupBtn");
@@ -639,7 +652,6 @@ const submitBtn = document.getElementById("submitBtn");
 const msgBox = document.getElementById("msgBox");
 
 let currentMode = "id";
-let popupShown = false;
 
 closeFeesBtn.addEventListener("click", () => {
 feesPopup.classList.remove("show");
@@ -657,6 +669,27 @@ popup.classList.add("show");
 function hidePopup() {
 popup.classList.remove("show");
 studentIdInput.focus();
+}
+
+// التحقق هل الصف من صفوف الامتحان (السادس أو الثالث)
+function isExamGradeSelected() {
+const stageChecked = document.querySelector('input[name="stage"]:checked');
+const stageVal = stageChecked ? stageChecked.value : "";
+const gradeVal = nextGradeInput.value.trim();
+const combined = `${stageVal} ${gradeVal}`;
+return combined.includes("سادس") || combined.includes("السادس") || combined.includes("ثالث") || combined.includes("الثالث");
+}
+
+function updateIdRequirementState() {
+const must = isExamGradeSelected();
+studentIdInput.required = must;
+if (must) {
+idReqBadge.textContent = "إلزامي (صف امتحان)";
+idReqBadge.className = "req-badge req-must";
+} else {
+idReqBadge.textContent = "اختياري";
+idReqBadge.className = "req-badge req-opt";
+}
 }
 
 function applyMode(mode) {
@@ -678,8 +711,8 @@ hintTxt.textContent = "يقبل 10 أرقام إنجليزية فقط لرقم �
 docType.value = "رقم هوية الطالب";
 docLabel.textContent = "رقم هوية الطالب:";
 studentIdInput.maxLength = 10;
-studentIdInput.placeholder = "أدخل رقم هوية الطالب";
-hintTxt.textContent = "يقبل أرقاماً وحروفاً إنجليزية كبيرة (حتى 10 خانات) — وليس رقم هوية ولي الأمر.";
+studentIdInput.placeholder = isExamGradeSelected() ? "أدخل رقم هوية الطالب (إلزامي)" : "اختياري لغير الصف الثالث والسادس";
+hintTxt.textContent = "إلزامي فقط لطلاب الصف الثالث والصف السادس (صفوف الامتحان)، واختياري لبقية الصفوف.";
 }
 }
 
@@ -690,13 +723,6 @@ btn.classList.add("active");
 applyMode(btn.dataset.mode);
 showPopup();
 });
-});
-
-studentIdInput.addEventListener("focus", () => {
-if (!popupShown) {
-popupShown = true;
-showPopup();
-}
 });
 
 studentIdInput.addEventListener("input", () => {
@@ -722,8 +748,11 @@ r.addEventListener("change", () => {
 if (r.dataset.fee) {
 document.getElementById("tuitionAmount").value = r.dataset.fee;
 }
+updateIdRequirementState();
 });
 });
+
+nextGradeInput.addEventListener("input", updateIdRequirementState);
 
 closePopupBtn.addEventListener("click", hidePopup);
 popup.addEventListener("click", (e) => {
@@ -735,25 +764,32 @@ e.preventDefault();
 
 const sName = document.getElementById("studentName").value.trim();
 const sId = studentIdInput.value.trim();
-const gradeVal = document.getElementById("nextGrade").value.trim();
+const gradeVal = nextGradeInput.value.trim();
 const stageChecked = document.querySelector('input[name="stage"]:checked');
 const stageVal = stageChecked ? stageChecked.value : "";
+const examGrade = isExamGradeSelected();
 
-if (!sName || !sId) {
+if (!sName) {
 msgBox.style.color = "#c0392b";
-msgBox.textContent = "يرجى إدخال اسم الطالب ورقم الهوية أو الجواز.";
-if (!sId) showPopup();
+msgBox.textContent = "يرجى إدخال اسم الطالب الكامل.";
 return;
 }
 
-if (currentMode === "passport" && !/^[A-Z][0-9]{1,10}$/.test(sId)) {
+if (examGrade && !sId) {
+msgBox.style.color = "#c0392b";
+msgBox.textContent = "رقم هوية أو جواز الطالب إلزامي لطلاب الصف الثالث والصف السادس (صفوف الامتحان).";
+showPopup();
+return;
+}
+
+if (sId && currentMode === "passport" && !/^[A-Z][0-9]{1,10}$/.test(sId)) {
 msgBox.style.color = "#c0392b";
 msgBox.textContent = "رقم الجواز يجب أن يبدأ بحرف إنجليزي كبير واحد يليه أرقام فقط (بحد أقصى 11 خانة مثل P1234567890).";
 studentIdInput.focus();
 return;
 }
 
-if (currentMode === "border" && !/^[0-9]{10}$/.test(sId)) {
+if (sId && currentMode === "border" && !/^[0-9]{10}$/.test(sId)) {
 msgBox.style.color = "#c0392b";
 msgBox.textContent = "رقم الحدود يجب أن يتكون من 10 أرقام فقط.";
 studentIdInput.focus();
@@ -767,16 +803,18 @@ msgBox.textContent = "";
 const combinedClass = gradeVal && stageVal ? `${gradeVal} (${stageVal})` : (gradeVal || stageVal || "-");
 const acadChecked = document.querySelector('input[name="acadStatus"]:checked');
 const healthChecked = document.querySelector('input[name="healthStatus"]:checked');
+const docId = sId || `REG-${Date.now()}`;
 
 try {
-// الحفظ باستخدام setDoc ومعرّف المستند هو رقم الهوية/الجواز sId ليطابق نظام الإدارة والتعديل
-await setDoc(doc(db, "students", sId), {
+await setDoc(doc(db, "students", docId), {
 studentName: sName,
 class: combinedClass,
-nationalID: sId,
-paymentStatus: "غير مسدد",
+nationalID: sId || "بدون هوية",
+status: "pending",
+paymentStatus: "بانتظار اعتماد الإدارة",
+paidInstallmentsCount: 0,
 timestamp: serverTimestamp(),
-docType: docType.value,
+docType: sId ? docType.value : "غير مرفق",
 academicYear: "2026 / 2027 م",
 nationality: document.getElementById("nationality").value.trim(),
 stage: stageVal,
@@ -802,17 +840,18 @@ conductCert: document.getElementById("docConduct").checked
 });
 
 msgBox.style.color = "#27ae60";
-msgBox.textContent = "تم تسجيل الطالب بنجاح وإرسال بياناته إلى لوحة الإدارة ✅";
+msgBox.textContent = "تم إرسال طلب التسجيل بنجاح وهو الآن بانتظار تأكيد واعتماد إدارة المدرسة ✅";
 regForm.reset();
 docBtns.forEach((b, idx) => b.classList.toggle("active", idx === 0));
 applyMode("id");
+updateIdRequirementState();
 } catch (err) {
 console.error("Firebase Error:", err);
 msgBox.style.color = "#c0392b";
 msgBox.textContent = "فشل الحفظ: " + (err.message || "تحقق من اتصال الإنترنت وصلاحيات Firestore");
 } finally {
 submitBtn.disabled = false;
-submitBtn.textContent = "إرسال وتسجيل الطالب";
+submitBtn.textContent = "إرسال طلب التسجيل";
 }
 });
 </script>
